@@ -75,6 +75,16 @@ jobs:
           mkdir "$RUNNER_TEMP/link"
           printf '%s' "$LOTO_SYNC" > "$RUNNER_TEMP/link/token"
           node box.js seal "$RUNNER_TEMP/link" "$PWD/shell/sync.enc"
+      # Saves an unused scrap of data, which shows nowhere, to see that the key may still write.
+      - name: Check the key that links the devices
+        id: link
+        if: env.HAS_SYNC == 'true'
+        continue-on-error: true
+        env:
+          LOTO_SYNC: ${{ secrets.LOTO_SYNC }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(printf '%s' "$LOTO_SYNC" | tr -d '[:space:]')" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/blobs" -d '{"content":"check"}')
+          echo "GitHub answered $code"; [ "$code" = 201 ]
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
@@ -90,5 +100,5 @@ jobs:
           LOTO_PUSH_PC: ${{ secrets.LOTO_PUSH_PC }}
         run: cd "$RUNNER_TEMP/app" && node notify.js
       - name: Report a failed update
-        if: steps.open.outcome == 'failure' || steps.update.outcome == 'failure' || steps.money.outcome == 'failure' || steps.alert.outcome == 'failure' || (env.HAS_KEY != 'true' && github.event_name != 'push')
+        if: steps.open.outcome == 'failure' || steps.update.outcome == 'failure' || steps.money.outcome == 'failure' || steps.alert.outcome == 'failure' || steps.link.outcome == 'failure' || (env.HAS_KEY != 'true' && github.event_name != 'push')
         run: echo "::error::Something could not be updated, and the app keeps its last data. If the first step failed or was skipped, check the LOTO_KEY secret." && exit 1
