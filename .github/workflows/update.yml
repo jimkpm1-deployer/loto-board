@@ -1,0 +1,84 @@
+name: Update and publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_alert:
+        description: Send a test alert
+        type: boolean
+        default: false
+  schedule: # UTC
+    - cron: '27 18 * * 1,4'
+    - cron: '27 20 * * 1,4'
+    - cron: '38 5 * * 2,5'
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      HAS_KEY: ${{ secrets.LOTO_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Open the app
+        id: open
+        if: env.HAS_KEY == 'true'
+        continue-on-error: true
+        env:
+          LOTO_KEY: ${{ secrets.LOTO_KEY }}
+        run: node box.js open "$RUNNER_TEMP/app"
+      # The logs are public, so these steps print nothing about the contents.
+      - name: Get new data
+        id: update
+        if: steps.open.outcome == 'success'
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/app"
+          cp -r site ../keep
+          if ! node update.js > /dev/null 2>&1; then mv site ../failed; mv ../keep site; exit 1; fi
+      - name: Get the rates
+        id: money
+        if: steps.open.outcome == 'success'
+        continue-on-error: true
+        run: cd "$RUNNER_TEMP/app" && node rate.js > /dev/null 2>&1
+      - name: Lock and save
+        if: steps.open.outcome == 'success'
+        env:
+          LOTO_KEY: ${{ secrets.LOTO_KEY }}
+        run: |
+          node box.js seal "$RUNNER_TEMP/app"
+          if ! git diff --quiet app.enc; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Update" app.enc
+            git push -q
+          fi
+      - run: cp app.enc shell/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: shell
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Wake the devices that asked for alerts
+        id: alert
+        if: steps.update.outputs.added == 'yes' || (inputs.test_alert && steps.open.outcome == 'success')
+        continue-on-error: true
+        env:
+          LOTO_PUSH_PHONE: ${{ secrets.LOTO_PUSH_PHONE }}
+          LOTO_PUSH_PC: ${{ secrets.LOTO_PUSH_PC }}
+        run: cd "$RUNNER_TEMP/app" && node notify.js
+      - name: Report a failed update
+        if: steps.open.outcome == 'failure' || steps.update.outcome == 'failure' || steps.money.outcome == 'failure' || steps.alert.outcome == 'failure' || (env.HAS_KEY != 'true' && github.event_name != 'push')
+        run: echo "::error::Something could not be updated, and the app keeps its last data. If the first step failed or was skipped, check the LOTO_KEY secret." && exit 1

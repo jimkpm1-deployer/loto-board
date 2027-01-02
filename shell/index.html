@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#ffd23f">
+<title>Lebanese Loto Assistant</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;background:linear-gradient(#ffe27a,#f2b200);font:17px/1.5 system-ui,sans-serif;color:light-dark(#1c160c,#f6efdf)}
+main{width:100%;max-width:380px;padding:26px 24px;border-radius:20px;background:light-dark(#fffdf7,#241e13);box-shadow:0 5px 0 light-dark(#cdbf9f,#0d0a05),0 18px 34px rgba(70,45,0,.4);text-align:center}
+img{width:96px;border-radius:22px;box-shadow:0 6px 12px rgba(70,45,0,.35)}h1{font-size:22px;line-height:1.25;margin:16px 0 4px}p{margin:6px 0}label{display:block;text-align:left;font-weight:700;margin-top:18px}
+input{width:100%;font:600 17px ui-monospace,monospace;padding:13px;margin-top:6px;border-radius:12px;border:1px solid light-dark(#a89a78,#7a6c4c);background:light-dark(#f3ead6,#16120a);color:inherit;box-shadow:inset 0 2px 5px rgba(0,0,0,.2)}
+button{width:100%;font:700 17px system-ui,sans-serif;padding:14px;margin-top:14px;border:0;border-radius:12px;color:#fff;background:linear-gradient(#dc2440,#ae0f27);box-shadow:0 4px 0 #6d0414;cursor:pointer}button:active{transform:translateY(3px);box-shadow:0 1px 0 #6d0414}button:disabled{opacity:.6}
+:focus-visible{outline:3px solid light-dark(#1c160c,#ffd23f);outline-offset:2px}#say{min-height:1.5em;font-weight:600}</style></head><body>
+<main><img src="icon-192.png" alt=""><h1>Lebanese Loto Assistant</h1><p>This app is private.</p>
+<form id="f"><input name="username" value="Loto" autocomplete="username" hidden><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" autocapitalize="characters" spellcheck="false" required><button id="b">Open</button></form><p id="say" role="status"></p></main>
+<script src="lock.js"></script><script>
+const $ = i => document.getElementById(i), say = t => $('say').textContent = t;
+const box = async () => { const r = await fetch('app.enc', {cache: 'no-cache'}); if (!r.ok) throw Error(); return r.arrayBuffer(); };
+// The app itself is served by sw.js once it has the key.
+async function enter() {
+  say('Opening…'); const r = await navigator.serviceWorker.register('sw.js'), sw = navigator.serviceWorker; await r.update().catch(() => {});
+  // Waits until the newest sw.js runs, also where the older app left its own.
+  for (let i = 0; i < 60 && (r.installing || r.waiting || !r.active || r.active.state !== 'activated' || sw.controller !== r.active); i++) await new Promise(y => setTimeout(y, 150));
+  const n = +sessionStorage.getItem('tries') || 0; if (n > 2) { sessionStorage.removeItem('tries'); return say('The app did not open. Close it and open it again while online.'); }
+  sessionStorage.setItem('tries', n + 1); location.reload();
+}
+$('f').onsubmit = async e => {
+  e.preventDefault(); $('b').disabled = true; say('Checking…');
+  try {
+    const b = await box().catch(() => { throw Error('No connection. Try again while online.'); }), k = await Lock.derive($('p').value);
+    await Lock.open(k, b).catch(() => { throw Error('That password is not right.'); });
+    await Lock.put(k); navigator.storage?.persist?.(); sessionStorage.removeItem('tries'); await enter();
+  } catch (x) { say(x.message); } $('b').disabled = false;
+};
+(async () => {
+  if (!('serviceWorker' in navigator) || !window.DecompressionStream) return say('This browser cannot open the app. Use an up-to-date Chrome or Edge.');
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const k = await Lock.get(); if (k) try { await Lock.open(k, await box()); await enter(); } catch {}
+})();
+</script></body></html>
