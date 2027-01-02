@@ -27,6 +27,7 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     env:
       HAS_KEY: ${{ secrets.LOTO_KEY != '' }}
+      HAS_SYNC: ${{ secrets.LOTO_SYNC != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +66,15 @@ jobs:
             git push -q
           fi
       - run: cp app.enc shell/
+      - name: Lock the key that links the devices
+        if: steps.open.outcome == 'success' && env.HAS_SYNC == 'true'
+        env:
+          LOTO_KEY: ${{ secrets.LOTO_KEY }}
+          LOTO_SYNC: ${{ secrets.LOTO_SYNC }}
+        run: |
+          mkdir "$RUNNER_TEMP/link"
+          printf '%s' "$LOTO_SYNC" > "$RUNNER_TEMP/link/token"
+          node box.js seal "$RUNNER_TEMP/link" "$PWD/shell/sync.enc"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
