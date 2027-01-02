@@ -31,7 +31,7 @@ async function check(always) {
     const a = await load(true), {Core, Prize, Money, Wins} = new Function(['core', 'money', 'score', 'wins'].map(f => a[`site/${f}.js`]).join('\n') + '\nreturn {Core, Prize, Money, Wins}')();
     const draws = Core.parse(a['site/draws.csv']), mine = await Wins.get('mine', {sets: []});
     for (const p of JSON.parse(a['site/prizes.json'])) Prize.all.set(p.n, p);
-    const m = JSON.parse(a['site/rate.json']); Money.official = m.lbpPerUsd; if (m.tax) Money.tax = m.tax; if (mine.money) Money.set = mine.money;
+    const m = JSON.parse(a['site/rate.json']); Money.official = m.lbpPerUsd; if (m.tax) Money.tax = m.tax; Money.rules = m.rules || []; if (mine.money) Money.set = mine.money;
     await Wins.tell(registration, mine.sets, draws, always);
   } catch { if (always) await registration.showNotification('New result', {body: 'Open the app to check your sets.', tag: 'draw', icon: 'icon-192.png', data: 'wins'}); }
 }
